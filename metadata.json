@@ -1,0 +1,6 @@
+{
+  "name": "Friendship",
+  "description": "A modern blue-and-white social networking prototype supporting English and Bengali with feed, posts, friends, chat, notifications, profile, and dark mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
