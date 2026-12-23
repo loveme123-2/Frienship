@@ -1,0 +1,500 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function validText(val, maxLen) {
+      return val is string && val.trim().size() > 0 && val.size() <= maxLen;
+    }
+
+    function validOptionalText(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isServerTimestamp(val) {
+      return val is timestamp && val == request.time;
+    }
+
+    function isValidColorIndex(val) {
+      return val is int && val >= 0 && val < 8;
+    }
+
+    function pairIdFor(uidA, uidB) {
+      return uidA < uidB ? uidA + '_' + uidB : uidB + '_' + uidA;
+    }
+
+    function isSortedPairId(pairId, participants) {
+      return participants is list
+        && participants.size() == 2
+        && participants[0] is string
+        && participants[1] is string
+        && participants[0].size() > 0
+        && participants[1].size() > 0
+        && participants[0] < participants[1]
+        && pairId == participants[0] + '_' + participants[1];
+    }
+
+    function isAcceptedFriend(pairId) {
+      return exists(/databases/$(database)/documents/friendRequests/$(pairId))
+        && get(/databases/$(database)/documents/friendRequests/$(pairId)).data.status == 'accepted';
+    }
+
+    function actorMatchesProfile(uid, name, colorIndex) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && name == get(/databases/$(database)/documents/users/$(uid)).data.name
+        && colorIndex == get(/databases/$(database)/documents/users/$(uid)).data.avatarColorIndex;
+    }
+
+    function authorMatchesProfile(uid, name, username, colorIndex) {
+      return actorMatchesProfile(uid, name, colorIndex)
+        && username == get(/databases/$(database)/documents/users/$(uid)).data.username;
+    }
+
+    function isValidLikeListTransition(oldLikes, newLikes) {
+      let added = newLikes.removeAll(oldLikes);
+      let removed = oldLikes.removeAll(newLikes);
+      return request.resource.data.likeCount is int
+        && request.resource.data.likeCount == newLikes.size()
+        && (
+          (
+            added.size() == 1
+            && removed.size() == 0
+            && added[0] == request.auth.uid
+            && newLikes.size() == oldLikes.size() + 1
+          )
+          || (
+            removed.size() == 1
+            && added.size() == 0
+            && removed[0] == request.auth.uid
+            && newLikes.size() == oldLikes.size() - 1
+          )
+        );
+    }
+
+    function isValidLikeToggle() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'likeCount'])
+        && resource.data.likedBy is list
+        && request.resource.data.likedBy is list
+        && isValidLikeListTransition(resource.data.likedBy, request.resource.data.likedBy);
+    }
+
+    function isValidNotificationBackingEvent(recipientUid, data) {
+      let pairId = pairIdFor(request.auth.uid, recipientUid);
+      return (
+        (
+          data.kind == 'like'
+          && data.keys().hasAll([
+            'kind', 'actorId', 'actorName', 'actorColorIndex',
+            'textEn', 'textBn', 'isRead', 'relatedPostId', 'createdAt'
+          ])
+          && data.keys().hasOnly([
+            'kind', 'actorId', 'actorName', 'actorColorIndex',
+            'textEn', 'textBn', 'isRead', 'relatedPostId', 'createdAt'
+          ])
+          && validText(data.relatedPostId, 128)
+          && exists(/databases/$(database)/documents/posts/$(data.relatedPostId))
+          && get(/databases/$(database)/documents/posts/$(data.relatedPostId)).data.authorId == recipientUid
+          && request.auth.uid in get(/databases/$(database)/documents/posts/$(data.relatedPostId)).data.likedBy
+        )
+        || (
+          data.kind == 'comment'
+          && data.keys().hasAll([
+            'kind', 'actorId', 'actorName', 'actorColorIndex',
+            'textEn', 'textBn', 'isRead', 'relatedPostId', 'createdAt'
+          ])
+          && data.keys().hasOnly([
+            'kind', 'actorId', 'actorName', 'actorColorIndex',
+            'textEn', 'textBn', 'isRead', 'relatedPostId', 'createdAt'
+          ])
+          && validText(data.relatedPostId, 128)
+          && exists(/databases/$(database)/documents/posts/$(data.relatedPostId))
+          && get(/databases/$(database)/documents/posts/$(data.relatedPostId)).data.authorId == recipientUid
+        )
+        || (
+          data.kind == 'friend_request'
+          && data.keys().hasAll([
+            'kind', 'actorId', 'actorName', 'actorColorIndex',
+            'textEn', 'textBn', 'isRead', 'relatedUserId', 'createdAt'
+          ])
+          && data.keys().hasOnly([
+            'kind', 'actorId', 'actorName', 'actorColorIndex',
+            'textEn', 'textBn', 'isRead', 'relatedUserId', 'createdAt'
+          ])
+          && data.relatedUserId is string
+          && data.relatedUserId == request.auth.uid
+          && exists(/databases/$(database)/documents/friendRequests/$(pairId))
+          && get(/databases/$(database)/documents/friendRequests/$(pairId)).data.fromUid == request.auth.uid
+          && get(/databases/$(database)/documents/friendRequests/$(pairId)).data.toUid == recipientUid
+          && get(/databases/$(database)/documents/friendRequests/$(pairId)).data.status == 'pending'
+        )
+        || (
+          data.kind == 'friend_accepted'
+          && data.keys().hasAll([
+            'kind', 'actorId', 'actorName', 'actorColorIndex',
+            'textEn', 'textBn', 'isRead', 'relatedUserId', 'createdAt'
+          ])
+          && data.keys().hasOnly([
+            'kind', 'actorId', 'actorName', 'actorColorIndex',
+            'textEn', 'textBn', 'isRead', 'relatedUserId', 'createdAt'
+          ])
+          && data.relatedUserId is string
+          && data.relatedUserId == request.auth.uid
+          && exists(/databases/$(database)/documents/friendRequests/$(pairId))
+          && get(/databases/$(database)/documents/friendRequests/$(pairId)).data.toUid == request.auth.uid
+          && get(/databases/$(database)/documents/friendRequests/$(pairId)).data.fromUid == recipientUid
+          && get(/databases/$(database)/documents/friendRequests/$(pairId)).data.status == 'accepted'
+        )
+        || (
+          data.kind == 'message'
+          && data.keys().hasAll([
+            'kind', 'actorId', 'actorName', 'actorColorIndex',
+            'textEn', 'textBn', 'isRead', 'relatedUserId', 'createdAt'
+          ])
+          && data.keys().hasOnly([
+            'kind', 'actorId', 'actorName', 'actorColorIndex',
+            'textEn', 'textBn', 'isRead', 'relatedUserId', 'createdAt'
+          ])
+          && data.relatedUserId is string
+          && data.relatedUserId == request.auth.uid
+          && isAcceptedFriend(pairId)
+          && exists(/databases/$(database)/documents/conversations/$(pairId))
+          && get(/databases/$(database)/documents/conversations/$(pairId)).data.lastSenderId == request.auth.uid
+        )
+      );
+    }
+
+    function isValidMessageCreate(participants) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['senderId', 'recipientId', 'text', 'createdAt'])
+        && data.keys().hasOnly(['senderId', 'recipientId', 'text', 'createdAt'])
+        && data.senderId is string
+        && data.senderId == request.auth.uid
+        && request.auth.uid in participants
+        && data.recipientId is string
+        && data.recipientId.size() > 0
+        && data.recipientId in participants
+        && data.recipientId != request.auth.uid
+        && validText(data.text, 2000)
+        && isServerTimestamp(data.createdAt);
+    }
+
+    // Public social profiles (NO private email or Base64 avatarUrl stored in Firestore)
+    match /users/{uid} {
+      allow read: if isSignedIn();
+
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasAll([
+          'uid',
+          'name',
+          'username',
+          'bioEn',
+          'bioBn',
+          'locationEn',
+          'locationBn',
+          'joinedEn',
+          'joinedBn',
+          'avatarColorIndex',
+          'isOnline',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'name',
+          'username',
+          'bioEn',
+          'bioBn',
+          'locationEn',
+          'locationBn',
+          'joinedEn',
+          'joinedBn',
+          'avatarColorIndex',
+          'isOnline',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.uid is string
+        && request.resource.data.uid == uid
+        && validText(request.resource.data.name, 80)
+        && validText(request.resource.data.username, 40)
+        && validOptionalText(request.resource.data.bioEn, 300)
+        && validOptionalText(request.resource.data.bioBn, 300)
+        && validOptionalText(request.resource.data.locationEn, 80)
+        && validOptionalText(request.resource.data.locationBn, 80)
+        && validText(request.resource.data.joinedEn, 60)
+        && validText(request.resource.data.joinedBn, 60)
+        && isValidColorIndex(request.resource.data.avatarColorIndex)
+        && request.resource.data.isOnline is bool
+        && isServerTimestamp(request.resource.data.createdAt)
+        && isServerTimestamp(request.resource.data.updatedAt);
+
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'bioEn',
+          'bioBn',
+          'locationEn',
+          'locationBn',
+          'avatarColorIndex',
+          'updatedAt'
+        ])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.username == resource.data.username
+        && request.resource.data.joinedEn == resource.data.joinedEn
+        && request.resource.data.joinedBn == resource.data.joinedBn
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validText(request.resource.data.name, 80)
+        && validOptionalText(request.resource.data.bioEn, 300)
+        && validOptionalText(request.resource.data.bioBn, 300)
+        && validOptionalText(request.resource.data.locationEn, 80)
+        && validOptionalText(request.resource.data.locationBn, 80)
+        && isValidColorIndex(request.resource.data.avatarColorIndex)
+        && isServerTimestamp(request.resource.data.updatedAt);
+
+      allow delete: if isOwner(uid);
+
+      // Private per-user notifications
+      match /notifications/{notificationId} {
+        allow read, delete: if isOwner(uid);
+
+        allow create: if isSignedIn()
+          && request.resource.data.actorId is string
+          && request.resource.data.actorId == request.auth.uid
+          && request.resource.data.actorId != uid
+          && validText(request.resource.data.actorName, 80)
+          && isValidColorIndex(request.resource.data.actorColorIndex)
+          && actorMatchesProfile(
+            request.auth.uid,
+            request.resource.data.actorName,
+            request.resource.data.actorColorIndex
+          )
+          && validText(request.resource.data.textEn, 240)
+          && validText(request.resource.data.textBn, 240)
+          && request.resource.data.isRead is bool
+          && request.resource.data.isRead == false
+          && isServerTimestamp(request.resource.data.createdAt)
+          && isValidNotificationBackingEvent(uid, request.resource.data);
+
+        allow update: if isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+          && request.resource.data.isRead is bool;
+      }
+    }
+
+    // Feed posts (no Base64/Storage images in Spark free plan)
+    match /posts/{postId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasAll([
+          'authorId',
+          'authorName',
+          'authorUsername',
+          'authorColorIndex',
+          'textEn',
+          'likedBy',
+          'likeCount',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'authorId',
+          'authorName',
+          'authorUsername',
+          'authorColorIndex',
+          'textEn',
+          'likedBy',
+          'likeCount',
+          'createdAt'
+        ])
+        && request.resource.data.authorId is string
+        && request.resource.data.authorId == request.auth.uid
+        && validText(request.resource.data.authorName, 80)
+        && validText(request.resource.data.authorUsername, 40)
+        && isValidColorIndex(request.resource.data.authorColorIndex)
+        && authorMatchesProfile(
+          request.auth.uid,
+          request.resource.data.authorName,
+          request.resource.data.authorUsername,
+          request.resource.data.authorColorIndex
+        )
+        && validText(request.resource.data.textEn, 2000)
+        && request.resource.data.likedBy is list
+        && request.resource.data.likedBy.size() == 0
+        && request.resource.data.likeCount is int
+        && request.resource.data.likeCount == 0
+        && isServerTimestamp(request.resource.data.createdAt);
+
+      allow update: if isSignedIn() && isValidLikeToggle();
+
+      allow delete: if isSignedIn() && resource.data.authorId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow read: if isSignedIn();
+
+        allow create: if isSignedIn()
+          && exists(/databases/$(database)/documents/posts/$(postId))
+          && request.resource.data.keys().hasAll([
+            'authorId',
+            'authorName',
+            'authorColorIndex',
+            'text',
+            'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'authorId',
+            'authorName',
+            'authorColorIndex',
+            'text',
+            'createdAt'
+          ])
+          && request.resource.data.authorId is string
+          && request.resource.data.authorId == request.auth.uid
+          && validText(request.resource.data.authorName, 80)
+          && isValidColorIndex(request.resource.data.authorColorIndex)
+          && actorMatchesProfile(
+            request.auth.uid,
+            request.resource.data.authorName,
+            request.resource.data.authorColorIndex
+          )
+          && validText(request.resource.data.text, 600)
+          && isServerTimestamp(request.resource.data.createdAt);
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() && (
+          resource.data.authorId == request.auth.uid
+          || (
+            exists(/databases/$(database)/documents/posts/$(postId))
+            && get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid
+          )
+        );
+      }
+    }
+
+    // Friend requests & friendships (private to the two participants)
+    match /friendRequests/{pairId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
+
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasAll([
+          'fromUid',
+          'toUid',
+          'participants',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'fromUid',
+          'toUid',
+          'participants',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.fromUid is string
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid.size() > 0
+        && request.resource.data.toUid != request.auth.uid
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.toUid))
+        && isSortedPairId(pairId, request.resource.data.participants)
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.toUid in request.resource.data.participants
+        && request.resource.data.status == 'pending'
+        && isServerTimestamp(request.resource.data.createdAt)
+        && isServerTimestamp(request.resource.data.updatedAt);
+
+      allow update: if isSignedIn()
+        && resource.data.toUid == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && isServerTimestamp(request.resource.data.updatedAt);
+
+      allow delete: if isSignedIn() && request.auth.uid in resource.data.participants;
+    }
+
+    // Private conversations (strictly restricted to the 2 accepted friends)
+    match /conversations/{conversationId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
+
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasAll([
+          'participants',
+          'lastMessage',
+          'lastSenderId',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'participants',
+          'lastMessage',
+          'lastSenderId',
+          'updatedAt'
+        ])
+        && isSortedPairId(conversationId, request.resource.data.participants)
+        && request.auth.uid in request.resource.data.participants
+        && isAcceptedFriend(conversationId)
+        && validText(request.resource.data.lastMessage, 140)
+        && request.resource.data.lastSenderId is string
+        && request.resource.data.lastSenderId == request.auth.uid
+        && isServerTimestamp(request.resource.data.updatedAt);
+
+      // Preserves setDoc(..., { merge: true }) when participants matches existing doc unchanged.
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.participants
+        && isAcceptedFriend(conversationId)
+        && request.resource.data.keys().hasAll([
+          'participants',
+          'lastMessage',
+          'lastSenderId',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'participants',
+          'lastMessage',
+          'lastSenderId',
+          'updatedAt'
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastMessage',
+          'lastSenderId',
+          'updatedAt'
+        ])
+        && request.resource.data.participants == resource.data.participants
+        && validText(request.resource.data.lastMessage, 140)
+        && request.resource.data.lastSenderId is string
+        && request.resource.data.lastSenderId == request.auth.uid
+        && isServerTimestamp(request.resource.data.updatedAt);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn()
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+
+        allow create: if isSignedIn()
+          && isAcceptedFriend(conversationId)
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && isValidMessageCreate(
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

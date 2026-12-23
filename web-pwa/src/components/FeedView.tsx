@@ -99,6 +99,7 @@ export const FeedView: React.FC<{
   posts: FeedPost[];
   language: AppLanguage;
   strings: FriendshipStrings;
+  isLiveMode: boolean;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
   onToggleLanguage: () => void;
@@ -114,6 +115,7 @@ export const FeedView: React.FC<{
   posts,
   language,
   strings,
+  isLiveMode,
   canInstallPwa,
   onInstallPwa,
   onToggleLanguage,
@@ -130,7 +132,7 @@ export const FeedView: React.FC<{
         <BrandMark size={38} />
         <div>
           <h1 className="brand-title">{strings.appName}</h1>
-          <p className="brand-sub">{strings.localDemoTag}</p>
+          <p className="brand-sub">{isLiveMode ? strings.liveSyncSubtitle : strings.localDemoTag}</p>
         </div>
       </div>
       <div className="row" style={{ gap: 4 }}>
@@ -146,7 +148,7 @@ export const FeedView: React.FC<{
       </div>
     </header>
 
-    <DemoBanner text={strings.demoBannerShort} />
+    {!isLiveMode && <DemoBanner text={strings.demoBannerShort} />}
 
     {canInstallPwa && (
       <InstallPwaBanner
@@ -212,7 +214,7 @@ export const FeedView: React.FC<{
       <EmptyState
         icon={<MessageCircle size={26} />}
         title={strings.emptyFeedTitle}
-        body={strings.emptyFeedBody}
+        body={isLiveMode ? strings.emptyLiveFeedBody : strings.emptyFeedBody}
         action={
           <button type="button" className="btn btn-primary" onClick={onOpenCreatePost}>
             {strings.createPost}
@@ -239,14 +241,16 @@ export const FeedView: React.FC<{
 export const CreatePostModal: React.FC<{
   currentUser: UserProfile;
   strings: FriendshipStrings;
+  isLiveMode: boolean;
   onClose: () => void;
   onPublish: (text: string, imageUrl?: string) => void;
-}> = ({ currentUser, strings, onClose, onPublish }) => {
+}> = ({ currentUser, strings, isLiveMode, onClose, onPublish }) => {
   const [text, setText] = useState('');
   const [imageUrl, setImageUrl] = useState<string | undefined>();
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isLiveMode) return;
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -287,7 +291,7 @@ export const CreatePostModal: React.FC<{
           <div>
             <div style={{ fontWeight: 700, fontSize: 14 }}>{currentUser.name}</div>
             <div className="muted" style={{ fontSize: 12 }}>
-              {strings.localDemoTag}
+              {isLiveMode ? strings.liveSyncSubtitle : strings.localDemoTag}
             </div>
           </div>
         </div>
@@ -300,7 +304,7 @@ export const CreatePostModal: React.FC<{
           placeholder={strings.postPlaceholder}
         />
 
-        {imageUrl && (
+        {!isLiveMode && imageUrl && (
           <div style={{ position: 'relative' }}>
             <img src={imageUrl} alt="Selected upload" className="post-image" style={{ marginTop: 0 }} />
             <button
@@ -323,21 +327,27 @@ export const CreatePostModal: React.FC<{
           </div>
         )}
 
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          style={{ display: 'none' }}
-          onChange={handleFile}
-        />
-        <button
-          type="button"
-          className="btn btn-outline btn-full"
-          onClick={() => fileRef.current?.click()}
-        >
-          <ImagePlus size={18} />
-          <span>{imageUrl ? strings.changePhoto : strings.addPhoto}</span>
-        </button>
+        {isLiveMode ? (
+          <DemoBanner text={strings.livePhotoDisabledNote} />
+        ) : (
+          <>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={handleFile}
+            />
+            <button
+              type="button"
+              className="btn btn-outline btn-full"
+              onClick={() => fileRef.current?.click()}
+            >
+              <ImagePlus size={18} />
+              <span>{imageUrl ? strings.changePhoto : strings.addPhoto}</span>
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

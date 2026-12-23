@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, Mail, Play, User } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail, Play, User } from 'lucide-react';
 import { FriendshipStrings } from '../i18n/strings';
 import { AppLanguage, AuthScreen } from '../types';
 import { BrandMark, DemoBanner, LanguageToggle } from './Common';
@@ -8,17 +8,46 @@ interface AuthViewsProps {
   screen: AuthScreen;
   language: AppLanguage;
   strings: FriendshipStrings;
+  firebaseReady: boolean;
+  isBusy: boolean;
+  externalError: string | null;
+  onClearError: () => void;
   onToggleLanguage: () => void;
   onNavigate: (screen: AuthScreen) => void;
-  onLogin: (email: string) => void;
-  onSignUp: (name: string, username: string, email: string, bio: string) => void;
+  onLogin: (email: string, password: string) => Promise<void>;
+  onSignUp: (
+    name: string,
+    username: string,
+    email: string,
+    password: string,
+    bio: string
+  ) => Promise<void>;
   onQuickDemo: () => void;
 }
+
+const LiveStatusBanner: React.FC<{ text: string }> = ({ text }) => (
+  <div
+    className="demo-banner"
+    style={{
+      background: 'var(--primary-container)',
+      color: 'var(--on-primary-container)',
+      borderColor: 'rgba(21, 101, 192, 0.25)',
+    }}
+    role="status"
+  >
+    <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1, color: 'var(--primary)' }} />
+    <span>{text}</span>
+  </div>
+);
 
 export const AuthViews: React.FC<AuthViewsProps> = ({
   screen,
   language,
   strings,
+  firebaseReady,
+  isBusy,
+  externalError,
+  onClearError,
   onToggleLanguage,
   onNavigate,
   onLogin,
@@ -41,7 +70,9 @@ export const AuthViews: React.FC<AuthViewsProps> = ({
         </div>
 
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <span className="demo-pill">{strings.demoBadge}</span>
+          <span className="demo-pill">
+            {firebaseReady ? strings.liveBadge : strings.demoBadge}
+          </span>
           <h2 style={{ fontSize: 28, lineHeight: 1.2, margin: '12px 0 8px' }}>
             {strings.tagline}
           </h2>
@@ -54,14 +85,20 @@ export const AuthViews: React.FC<AuthViewsProps> = ({
           <button
             type="button"
             className="btn btn-primary btn-full"
-            onClick={() => onNavigate('signup')}
+            onClick={() => {
+              onClearError();
+              onNavigate('signup');
+            }}
           >
             {strings.getStarted}
           </button>
           <button
             type="button"
             className="btn btn-outline btn-full"
-            onClick={() => onNavigate('login')}
+            onClick={() => {
+              onClearError();
+              onNavigate('login');
+            }}
           >
             {strings.iHaveAccount}
           </button>
@@ -73,7 +110,11 @@ export const AuthViews: React.FC<AuthViewsProps> = ({
             <Play size={16} />
             <span>{strings.tryDemoAccount}</span>
           </button>
-          <DemoBanner text={strings.demoBannerShort} />
+          {firebaseReady ? (
+            <LiveStatusBanner text={strings.liveAuthNote} />
+          ) : (
+            <DemoBanner text={strings.demoBannerShort} />
+          )}
         </div>
       </div>
     );
@@ -84,9 +125,19 @@ export const AuthViews: React.FC<AuthViewsProps> = ({
       <LoginForm
         language={language}
         strings={strings}
+        firebaseReady={firebaseReady}
+        isBusy={isBusy}
+        externalError={externalError}
+        onClearError={onClearError}
         onToggleLanguage={onToggleLanguage}
-        onBack={() => onNavigate('welcome')}
-        onSwitch={() => onNavigate('signup')}
+        onBack={() => {
+          onClearError();
+          onNavigate('welcome');
+        }}
+        onSwitch={() => {
+          onClearError();
+          onNavigate('signup');
+        }}
         onSubmit={onLogin}
         onQuickDemo={onQuickDemo}
       />
@@ -97,9 +148,19 @@ export const AuthViews: React.FC<AuthViewsProps> = ({
     <SignUpForm
       language={language}
       strings={strings}
+      firebaseReady={firebaseReady}
+      isBusy={isBusy}
+      externalError={externalError}
+      onClearError={onClearError}
       onToggleLanguage={onToggleLanguage}
-      onBack={() => onNavigate('welcome')}
-      onSwitch={() => onNavigate('login')}
+      onBack={() => {
+        onClearError();
+        onNavigate('welcome');
+      }}
+      onSwitch={() => {
+        onClearError();
+        onNavigate('login');
+      }}
       onSubmit={onSignUp}
     />
   );
@@ -108,18 +169,34 @@ export const AuthViews: React.FC<AuthViewsProps> = ({
 const LoginForm: React.FC<{
   language: AppLanguage;
   strings: FriendshipStrings;
+  firebaseReady: boolean;
+  isBusy: boolean;
+  externalError: string | null;
+  onClearError: () => void;
   onToggleLanguage: () => void;
   onBack: () => void;
   onSwitch: () => void;
-  onSubmit: (email: string) => void;
+  onSubmit: (email: string, password: string) => Promise<void>;
   onQuickDemo: () => void;
-}> = ({ language, strings, onToggleLanguage, onBack, onSwitch, onSubmit, onQuickDemo }) => {
+}> = ({
+  language,
+  strings,
+  firebaseReady,
+  isBusy,
+  externalError,
+  onClearError,
+  onToggleLanguage,
+  onBack,
+  onSwitch,
+  onSubmit,
+  onQuickDemo,
+}) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.includes('@') || email.trim().length < 5) {
       setError(strings.invalidEmailError);
@@ -129,8 +206,12 @@ const LoginForm: React.FC<{
       setError(strings.shortPasswordError);
       return;
     }
-    onSubmit(email);
+    setError(null);
+    onClearError();
+    await onSubmit(email.trim(), password);
   };
+
+  const displayedError = error ?? externalError;
 
   return (
     <form className="auth-shell" onSubmit={handleSubmit}>
@@ -149,7 +230,11 @@ const LoginForm: React.FC<{
         </p>
       </div>
 
-      <DemoBanner text={strings.demoAuthNote} />
+      {firebaseReady ? (
+        <LiveStatusBanner text={strings.liveAuthNote} />
+      ) : (
+        <DemoBanner text={strings.demoAuthNote} />
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 18 }}>
         <div className="field">
@@ -158,11 +243,13 @@ const LoginForm: React.FC<{
             <Mail size={18} className="input-icon" />
             <input
               type="email"
+              autoComplete="email"
               className="input"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
                 setError(null);
+                onClearError();
               }}
               placeholder="you@example.com"
             />
@@ -175,12 +262,14 @@ const LoginForm: React.FC<{
             <Lock size={18} className="input-icon" />
             <input
               type={showPw ? 'text' : 'password'}
+              autoComplete="current-password"
               className="input"
               style={{ paddingRight: 48 }}
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
                 setError(null);
+                onClearError();
               }}
               placeholder="••••••"
             />
@@ -195,13 +284,27 @@ const LoginForm: React.FC<{
           </div>
         </div>
 
-        {error && <div className="error-text">{error}</div>}
+        {displayedError && (
+          <div className="error-text" role="alert">
+            {displayedError}
+          </div>
+        )}
 
-        <button type="submit" className="btn btn-primary btn-full" style={{ marginTop: 6 }}>
-          {strings.loginButton}
+        <button
+          type="submit"
+          className="btn btn-primary btn-full"
+          style={{ marginTop: 6 }}
+          disabled={isBusy}
+        >
+          {isBusy ? strings.signingIn : strings.loginButton}
         </button>
 
-        <button type="button" className="btn btn-outline btn-full" onClick={onQuickDemo}>
+        <button
+          type="button"
+          className="btn btn-outline btn-full"
+          disabled={isBusy}
+          onClick={onQuickDemo}
+        >
           <Play size={16} />
           <span>{strings.tryDemoAccount}</span>
         </button>
@@ -217,20 +320,42 @@ const LoginForm: React.FC<{
 const SignUpForm: React.FC<{
   language: AppLanguage;
   strings: FriendshipStrings;
+  firebaseReady: boolean;
+  isBusy: boolean;
+  externalError: string | null;
+  onClearError: () => void;
   onToggleLanguage: () => void;
   onBack: () => void;
   onSwitch: () => void;
-  onSubmit: (name: string, username: string, email: string, bio: string) => void;
-}> = ({ language, strings, onToggleLanguage, onBack, onSwitch, onSubmit }) => {
+  onSubmit: (
+    name: string,
+    username: string,
+    email: string,
+    password: string,
+    bio: string
+  ) => Promise<void>;
+}> = ({
+  language,
+  strings,
+  firebaseReady,
+  isBusy,
+  externalError,
+  onClearError,
+  onToggleLanguage,
+  onBack,
+  onSwitch,
+  onSubmit,
+}) => {
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
   const [bio, setBio] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
       setError(strings.nameRequiredError);
@@ -248,8 +373,12 @@ const SignUpForm: React.FC<{
       setError(strings.passwordMismatchError);
       return;
     }
-    onSubmit(name, username, email, bio);
+    setError(null);
+    onClearError();
+    await onSubmit(name.trim(), username.trim(), email.trim(), password, bio.trim());
   };
+
+  const displayedError = error ?? externalError;
 
   return (
     <form className="auth-shell" onSubmit={handleSubmit}>
@@ -265,7 +394,11 @@ const SignUpForm: React.FC<{
         {strings.signUpSubtitle}
       </p>
 
-      <DemoBanner text={strings.demoAuthNote} />
+      {firebaseReady ? (
+        <LiveStatusBanner text={strings.liveAuthNote} />
+      ) : (
+        <DemoBanner text={strings.demoAuthNote} />
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 11, marginTop: 14 }}>
         <div className="field">
@@ -274,6 +407,7 @@ const SignUpForm: React.FC<{
             <User size={18} className="input-icon" />
             <input
               type="text"
+              autoComplete="name"
               className="input"
               value={name}
               onChange={(e) => {
@@ -288,6 +422,7 @@ const SignUpForm: React.FC<{
           <label>{strings.username}</label>
           <input
             type="text"
+            autoComplete="username"
             className="input"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
@@ -299,11 +434,13 @@ const SignUpForm: React.FC<{
           <label>{strings.email}</label>
           <input
             type="email"
+            autoComplete="email"
             className="input"
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);
               setError(null);
+              onClearError();
             }}
             placeholder="you@example.com"
           />
@@ -311,21 +448,36 @@ const SignUpForm: React.FC<{
 
         <div className="field">
           <label>{strings.password}</label>
-          <input
-            type="password"
-            className="input"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              setError(null);
-            }}
-          />
+          <div className="input-wrap">
+            <Lock size={18} className="input-icon" />
+            <input
+              type={showPw ? 'text' : 'password'}
+              autoComplete="new-password"
+              className="input"
+              style={{ paddingRight: 48 }}
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setError(null);
+                onClearError();
+              }}
+            />
+            <button
+              type="button"
+              className="icon-btn input-trailing"
+              onClick={() => setShowPw((v) => !v)}
+              aria-label="Toggle password visibility"
+            >
+              {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
         </div>
 
         <div className="field">
           <label>{strings.confirmPassword}</label>
           <input
-            type="password"
+            type={showPw ? 'text' : 'password'}
+            autoComplete="new-password"
             className="input"
             value={confirmPw}
             onChange={(e) => {
@@ -345,10 +497,19 @@ const SignUpForm: React.FC<{
           />
         </div>
 
-        {error && <div className="error-text">{error}</div>}
+        {displayedError && (
+          <div className="error-text" role="alert">
+            {displayedError}
+          </div>
+        )}
 
-        <button type="submit" className="btn btn-primary btn-full" style={{ marginTop: 4 }}>
-          {strings.signUpButton}
+        <button
+          type="submit"
+          className="btn btn-primary btn-full"
+          style={{ marginTop: 4 }}
+          disabled={isBusy}
+        >
+          {isBusy ? strings.creatingAccount : strings.signUpButton}
         </button>
 
         <button type="button" className="btn btn-ghost btn-full" onClick={onSwitch}>

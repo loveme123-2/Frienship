@@ -7,16 +7,20 @@ import { Avatar, DemoBanner, EmptyState } from './Common';
 export const ChatListView: React.FC<{
   friends: UserProfile[];
   messages: ChatMessage[];
+  lastMessageByPeer?: Record<string, { text: string; timeLabel: string }>;
+  isLiveMode: boolean;
   strings: FriendshipStrings;
   onOpenChat: (userId: string) => void;
-}> = ({ friends, messages, strings, onOpenChat }) => (
+}> = ({ friends, messages, lastMessageByPeer, isLiveMode, strings, onOpenChat }) => (
   <div className="page-scroll">
     <div className="row-between">
       <h1 style={{ margin: 0, fontSize: 24 }}>{strings.chatTitle}</h1>
-      <span className="demo-pill">{strings.localOnlyLabel}</span>
+      <span className="demo-pill">
+        {isLiveMode ? strings.liveBadge : strings.localOnlyLabel}
+      </span>
     </div>
 
-    <DemoBanner text={strings.demoChatNotice} />
+    {!isLiveMode && <DemoBanner text={strings.demoChatNotice} />}
 
     {friends.length === 0 ? (
       <EmptyState
@@ -28,6 +32,9 @@ export const ChatListView: React.FC<{
       friends.map((friend) => {
         const peerMsgs = messages.filter((m) => m.peerUserId === friend.id);
         const last = peerMsgs[peerMsgs.length - 1];
+        const summary = lastMessageByPeer?.[friend.id];
+        const displayMsg = summary?.text || last?.text || strings.startConversation;
+        const displayTime = summary?.timeLabel || last?.timeLabel || '';
         return (
           <button
             key={friend.id}
@@ -47,7 +54,7 @@ export const ChatListView: React.FC<{
               <div className="row-between">
                 <strong style={{ fontSize: 15 }}>{friend.name}</strong>
                 <span className="muted" style={{ fontSize: 11 }}>
-                  {last?.timeLabel ?? ''}
+                  {displayTime}
                 </span>
               </div>
               <div
@@ -60,7 +67,7 @@ export const ChatListView: React.FC<{
                   textOverflow: 'ellipsis',
                 }}
               >
-                {last?.text ?? strings.startConversation}
+                {displayMsg}
               </div>
             </div>
           </button>
@@ -74,10 +81,11 @@ export const ChatConversationView: React.FC<{
   peer: UserProfile;
   currentUserId: string;
   messages: ChatMessage[];
+  isLiveMode: boolean;
   strings: FriendshipStrings;
   onBack: () => void;
   onSend: (text: string) => void;
-}> = ({ peer, currentUserId, messages, strings, onBack, onSend }) => {
+}> = ({ peer, currentUserId, messages, isLiveMode, strings, onBack, onSend }) => {
   const [draft, setDraft] = useState('');
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -108,14 +116,18 @@ export const ChatConversationView: React.FC<{
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 15 }}>{peer.name}</div>
           <div className="muted" style={{ fontSize: 11 }}>
-            {strings.onlineDemo} • {strings.localOnlyLabel}
+            {isLiveMode
+              ? strings.liveChatSubtitle
+              : `${strings.onlineDemo} • ${strings.localOnlyLabel}`}
           </div>
         </div>
       </div>
 
-      <div style={{ padding: '8px 14px 0' }}>
-        <DemoBanner text={strings.demoChatNotice} />
-      </div>
+      {!isLiveMode && (
+        <div style={{ padding: '8px 14px 0' }}>
+          <DemoBanner text={strings.demoChatNotice} />
+        </div>
+      )}
 
       <div className="chat-messages">
         {messages.map((m) => {
@@ -124,7 +136,9 @@ export const ChatConversationView: React.FC<{
             <div key={m.id} className={`bubble-row ${isMine ? 'mine' : 'theirs'}`}>
               <div className={`bubble ${isMine ? 'mine' : 'theirs'}`}>{m.text}</div>
               <div className="bubble-time">
-                {isMine ? `${m.timeLabel} • ${strings.sentLocally}` : m.timeLabel}
+                {isMine
+                  ? `${m.timeLabel} • ${m.isLocalOnly ? strings.sentLocally : strings.sentCloud}`
+                  : m.timeLabel}
               </div>
             </div>
           );

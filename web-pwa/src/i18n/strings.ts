@@ -121,6 +121,21 @@ export interface FriendshipStrings {
   back: string;
   close: string;
   justNow: string;
+  // Live Firebase Auth & Firestore
+  liveBadge: string;
+  liveAuthNote: string;
+  liveChatSubtitle: string;
+  liveModeTitle: string;
+  liveModeDesc: string;
+  liveSyncSubtitle: string;
+  livePhotoDisabledNote: string;
+  signingIn: string;
+  creatingAccount: string;
+  loadingData: string;
+  switchToDemoNote: string;
+  firestoreError: string;
+  sentCloud: string;
+  emptyLiveFeedBody: string;
 }
 
 const en: FriendshipStrings = {
@@ -248,6 +263,22 @@ const en: FriendshipStrings = {
   back: 'Back',
   close: 'Close',
   justNow: 'Just now',
+  liveBadge: 'LIVE',
+  liveAuthNote: 'Connected to Firebase Authentication (project: friendships-22285).',
+  liveChatSubtitle: 'Private chat • Cloud Firestore',
+  liveModeTitle: 'Live Firebase Mode Active',
+  liveModeDesc:
+    'Signed in with Firebase Auth and syncing real data with Cloud Firestore (Spark FREE plan).',
+  liveSyncSubtitle: 'Cloud synced',
+  livePhotoDisabledNote:
+    'Photo uploads are disabled in cloud mode (Spark FREE plan — no Storage or Base64 saved in Firestore).',
+  signingIn: 'Signing in…',
+  creatingAccount: 'Creating account…',
+  loadingData: 'Syncing with Firestore…',
+  switchToDemoNote: 'Local demo mode stays available anytime.',
+  firestoreError: 'Could not sync with Firestore. Check rules or connection.',
+  sentCloud: 'Sent',
+  emptyLiveFeedBody: 'No posts yet. Publish the very first post for your circle!',
 };
 
 const bn: FriendshipStrings = {
@@ -375,6 +406,22 @@ const bn: FriendshipStrings = {
   back: 'ফিরে যান',
   close: 'বন্ধ করুন',
   justNow: 'এইমাত্র',
+  liveBadge: 'লাইভ',
+  liveAuthNote: 'Firebase Authentication-এর সাথে যুক্ত (প্রজেক্ট: friendships-22285)।',
+  liveChatSubtitle: 'প্রাইভেট চ্যাট • Cloud Firestore',
+  liveModeTitle: 'লাইভ Firebase মোড চালু আছে',
+  liveModeDesc:
+    'Firebase Auth দিয়ে লগ ইন করা আছে এবং Cloud Firestore-এ আসল ডেটা সিঙ্ক হচ্ছে (Spark ফ্রি প্ল্যান)।',
+  liveSyncSubtitle: 'ক্লাউড সিঙ্কড',
+  livePhotoDisabledNote:
+    'ফ্রি Spark প্ল্যানে ক্লাউড ছবি আপলোড বন্ধ আছে (Storage বা Base64 ব্যবহার করা হয় না)।',
+  signingIn: 'লগ ইন হচ্ছে…',
+  creatingAccount: 'অ্যাকাউন্ট তৈরি হচ্ছে…',
+  loadingData: 'Firestore-এর সাথে সিঙ্ক হচ্ছে…',
+  switchToDemoNote: 'যেকোনো সময় লোকাল ডেমো মোড ব্যবহার করা যাবে।',
+  firestoreError: 'Firestore-এ সিঙ্ক করা যায়নি। রুলস বা ইন্টারনেট সংযোগ পরীক্ষা করুন।',
+  sentCloud: 'পাঠানো হয়েছে',
+  emptyLiveFeedBody: 'এখনো কোনো পোস্ট নেই। আপনার বন্ধুদের জন্য প্রথম পোস্টটি লিখুন!',
 };
 
 export function stringsFor(language: AppLanguage): FriendshipStrings {

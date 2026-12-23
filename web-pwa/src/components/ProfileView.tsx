@@ -19,6 +19,7 @@ export const ProfileView: React.FC<{
   friendCount: number;
   language: AppLanguage;
   strings: FriendshipStrings;
+  isLiveMode: boolean;
   onOpenSettings: () => void;
   onUpdateProfile: (name: string, bio: string, location: string, avatarUrl?: string) => void;
   onToggleLike: (postId: string) => void;
@@ -31,6 +32,7 @@ export const ProfileView: React.FC<{
   friendCount,
   language,
   strings,
+  isLiveMode,
   onOpenSettings,
   onUpdateProfile,
   onToggleLike,
@@ -42,6 +44,7 @@ export const ProfileView: React.FC<{
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const handleAvatar = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isLiveMode) return;
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -94,21 +97,25 @@ export const ProfileView: React.FC<{
                   size={84}
                 />
               </div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                style={{ display: 'none' }}
-                onChange={handleAvatar}
-              />
-              <button
-                type="button"
-                className="avatar-camera-btn"
-                onClick={() => fileRef.current?.click()}
-                aria-label={strings.changeAvatar}
-              >
-                <Camera size={15} />
-              </button>
+              {!isLiveMode && (
+                <>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={handleAvatar}
+                  />
+                  <button
+                    type="button"
+                    className="avatar-camera-btn"
+                    onClick={() => fileRef.current?.click()}
+                    aria-label={strings.changeAvatar}
+                  >
+                    <Camera size={15} />
+                  </button>
+                </>
+              )}
             </div>
 
             <button

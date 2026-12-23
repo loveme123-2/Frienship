@@ -16,6 +16,8 @@ export const SettingsView: React.FC<{
   darkMode: boolean;
   language: AppLanguage;
   strings: FriendshipStrings;
+  isLiveMode: boolean;
+  projectId: string;
   canInstallPwa: boolean;
   isStandalone: boolean;
   onInstallPwa: () => void;
@@ -28,6 +30,8 @@ export const SettingsView: React.FC<{
   darkMode,
   language,
   strings,
+  isLiveMode,
+  projectId,
   canInstallPwa,
   isStandalone,
   onInstallPwa,
@@ -150,45 +154,37 @@ export const SettingsView: React.FC<{
         <div className="settings-row">
           <span
             className="settings-icon"
-            style={{ background: 'var(--secondary-container)', color: 'var(--secondary)' }}
+            style={{ background: 'var(--primary-container)', color: 'var(--primary)' }}
           >
-            <Info size={18} />
+            {isLiveMode ? <Cloud size={18} /> : <Info size={18} />}
           </span>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>{strings.prototypeModeTitle}</div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>
+              {isLiveMode ? strings.liveModeTitle : strings.prototypeModeTitle}
+            </div>
             <div className="muted" style={{ fontSize: 12 }}>
-              {strings.prototypeModeDesc}
+              {isLiveMode
+                ? `${strings.liveModeDesc} (${projectId})`
+                : strings.prototypeModeDesc}
             </div>
           </div>
         </div>
-        <div className="settings-row settings-divider">
-          <span
-            className="settings-icon"
-            style={{ background: 'var(--primary-container)', color: 'var(--primary)' }}
-          >
-            <Cloud size={18} />
-          </span>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>{strings.firebaseReadyTitle}</div>
-            <div className="muted" style={{ fontSize: 12 }}>
-              {strings.firebaseReadyDesc}
+        {!isLiveMode && (
+          <button type="button" className="settings-row settings-divider" onClick={onResetDemo}>
+            <span
+              className="settings-icon"
+              style={{ background: 'var(--primary-container)', color: 'var(--primary)' }}
+            >
+              <RefreshCw size={18} />
+            </span>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{strings.resetDemoData}</div>
+              <div className="muted" style={{ fontSize: 12 }}>
+                {strings.resetDemoDesc}
+              </div>
             </div>
-          </div>
-        </div>
-        <button type="button" className="settings-row settings-divider" onClick={onResetDemo}>
-          <span
-            className="settings-icon"
-            style={{ background: 'var(--primary-container)', color: 'var(--primary)' }}
-          >
-            <RefreshCw size={18} />
-          </span>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>{strings.resetDemoData}</div>
-            <div className="muted" style={{ fontSize: 12 }}>
-              {strings.resetDemoDesc}
-            </div>
-          </div>
-        </button>
+          </button>
+        )}
       </div>
 
       <div
